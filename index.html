@@ -3841,43 +3841,68 @@
       return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
     }
 
-    /* 持久化读写 (notebookAppApi) */
+   const STORAGE_KEY = 'coomira_xigai_quiz_state_v1';
+
+    function buildPayload() {
+      return {
+        typeFilter: APP_STATE.typeFilter,
+        chapterFilter: APP_STATE.chapterFilter,
+        orderMode: APP_STATE.orderMode,
+        autoNext: APP_STATE.autoNext,
+        currentIdx: APP_STATE.currentIdx,
+        shuffledIds: APP_STATE.shuffledIds,
+        answers: APP_STATE.answers,
+        wrongMap: APP_STATE.wrongMap,
+        history: APP_STATE.history.slice(0, 120)
+      };
+    }
+
+    function applySavedState(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      if (saved.typeFilter) APP_STATE.typeFilter = saved.typeFilter;
+      if (saved.chapterFilter !== undefined) APP_STATE.chapterFilter = saved.chapterFilter;
+      if (saved.orderMode) APP_STATE.orderMode = saved.orderMode;
+      if (typeof saved.autoNext === 'boolean') APP_STATE.autoNext = saved.autoNext;
+      if (typeof saved.currentIdx === 'number') APP_STATE.currentIdx = saved.currentIdx;
+      if (Array.isArray(saved.shuffledIds)) APP_STATE.shuffledIds = saved.shuffledIds;
+      if (saved.answers && typeof saved.answers === 'object') APP_STATE.answers = saved.answers;
+      if (saved.wrongMap && typeof saved.wrongMap === 'object') APP_STATE.wrongMap = saved.wrongMap;
+      if (Array.isArray(saved.history)) APP_STATE.history = saved.history;
+    }
+
     async function saveState() {
+      const payload = buildPayload();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (e) { /* 无痕模式或存储受限 */ }
       try {
         if (window.notebookAppApi && typeof window.notebookAppApi.setAppState === 'function') {
-          await window.notebookAppApi.setAppState({
-            typeFilter: APP_STATE.typeFilter,
-            chapterFilter: APP_STATE.chapterFilter,
-            orderMode: APP_STATE.orderMode,
-            autoNext: APP_STATE.autoNext,
-            currentIdx: APP_STATE.currentIdx,
-            shuffledIds: APP_STATE.shuffledIds,
-            answers: APP_STATE.answers,
-            wrongMap: APP_STATE.wrongMap,
-            history: APP_STATE.history.slice(0, 120)
-          });
+          await window.notebookAppApi.setAppState(payload);
         }
       } catch (e) { /* 静默容错 */ }
     }
 
     async function loadState() {
+      let loaded = false;
       try {
         if (window.notebookAppApi && typeof window.notebookAppApi.getAppState === 'function') {
           const saved = await window.notebookAppApi.getAppState();
           if (saved && typeof saved === 'object') {
-            if (saved.typeFilter) APP_STATE.typeFilter = saved.typeFilter;
-            if (saved.chapterFilter !== undefined) APP_STATE.chapterFilter = saved.chapterFilter;
-            if (saved.orderMode) APP_STATE.orderMode = saved.orderMode;
-            if (typeof saved.autoNext === 'boolean') APP_STATE.autoNext = saved.autoNext;
-            if (typeof saved.currentIdx === 'number') APP_STATE.currentIdx = saved.currentIdx;
-            if (Array.isArray(saved.shuffledIds)) APP_STATE.shuffledIds = saved.shuffledIds;
-            if (saved.answers && typeof saved.answers === 'object') APP_STATE.answers = saved.answers;
-            if (saved.wrongMap && typeof saved.wrongMap === 'object') APP_STATE.wrongMap = saved.wrongMap;
-            if (Array.isArray(saved.history)) APP_STATE.history = saved.history;
+            applySavedState(saved);
+            loaded = true;
           }
         }
       } catch (e) { /* 静默容错 */ }
+      if (loaded) return;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) applySavedState(JSON.parse(raw));
+      } catch (e) { /* 静默容错 */ }
     }
+
+
+
+
 
     function initChapterSelect() {
       const sel = document.getElementById('chapter-select');
